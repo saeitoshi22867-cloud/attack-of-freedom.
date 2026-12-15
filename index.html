@@ -1,1 +1,93 @@
-
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Attack of Freedom</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:#fff;font-family:Arial,sans-serif}
+#game{display:block;width:100%;height:100%;touch-action:none}
+.panel{position:absolute;background:#101820d9;border:1px solid #d6ad4b66;border-radius:12px;padding:10px;backdrop-filter:blur(5px)}
+#top{top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:13px}
+#stats{line-height:1.55}button{border:1px solid #e0b84f;background:#26343b;color:#fff;padding:10px 13px;border-radius:9px;font-weight:bold}
+button:active{background:#876b2b}#menu{inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(#07121acc,#07121af2);z-index:5}
+#menu .card{width:min(92vw,430px);padding:24px;text-align:center;background:#17252bed;border:1px solid #d5aa48;border-radius:18px}
+h1{color:#e8bd58;letter-spacing:2px;margin:4px 0 8px}#menu p{color:#cbd2d4;font-size:14px;line-height:1.45}
+#menu button{display:block;width:100%;margin:9px 0;font-size:16px}
+#hint{bottom:10px;left:10px;font-size:12px;max-width:55%;line-height:1.4}
+#controls{position:absolute;right:14px;bottom:18px;display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,54px);gap:6px}
+#controls button{padding:0;font-size:20px;background:#17252bc9}
+#attack{grid-column:3;grid-row:1/3;background:#71412dcc;border-color:#e9bd58;font-size:14px}
+#left{grid-column:1;grid-row:2}#right{grid-column:3;grid-row:2}#forward{grid-column:2;grid-row:1}#back{grid-column:2;grid-row:2}
+#toast{top:70px;left:50%;transform:translateX(-50%);display:none}
+#mission{top:75px;right:10px;font-size:12px;text-align:right}
+@media(min-width:800px){#controls{right:28px;bottom:28px;transform:scale(1.15);transform-origin:bottom right}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="top" class="panel"><div><b style="color:#e8bd58">⚔ ATTACK OF FREEDOM</b><div id="stats">Ур. 1 · XP 0/100 · Золото 0 · Гемы 0 · Престиж 0</div></div><button id="pause">Пауза</button></div>
+<div id="mission" class="panel">Миссия: зачистка<br>Титаны: <span id="count">3</span></div>
+<div id="hint" class="panel">Управление: WASD / стрелки или кнопки справа. Подойди к титану и нажми АТАКА. Победи всех титанов, чтобы получить награду.</div>
+<div id="controls">
+<button id="forward">▲</button><button id="left">◀</button><button id="back">▼</button><button id="right">▶</button><button id="attack">АТАКА</button>
+</div>
+<div id="toast" class="panel"></div>
+<div id="menu" class="panel"><div class="card"><h1>ATTACK OF FREEDOM</h1><p>3D приключение • Миссии • Прокачка</p><button id="play">ИГРАТЬ</button><button id="custom">КАСТОМИЗАЦИЯ</button><button id="codes">КОДЫ</button><button id="private">ПРИВАТНЫЙ СЕРВЕР</button><p id="menuInfo">Побеждай титанов, получай XP и золото!</p></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),menu=document.getElementById('menu'),info=document.getElementById('menuInfo');
+if(!window.THREE){info.textContent='Не удалось загрузить 3D-библиотеку. Проверь интернет и обнови страницу.';return;}
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bb9bd);scene.fog=new THREE.Fog(0x9bb9bd,35,100);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,200);
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;
+scene.add(new THREE.HemisphereLight(0xddeeff,0x586044,1.6));
+const sun=new THREE.DirectionalLight(0xffedc5,2.1);sun.position.set(-15,30,12);sun.castShadow=true;scene.add(sun);
+const mat=(c)=>new THREE.MeshStandardMaterial({color:c,roughness:.85});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(180,180),mat(0x627d50));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(180,36,0x667b55,0x71865f);grid.position.y=.02;scene.add(grid);
+// distant walls and simple houses
+for(let i=0;i<18;i++){let a=i*Math.PI*2/18,x=Math.cos(a)*42,z=Math.sin(a)*42;
+let b=new THREE.Mesh(new THREE.BoxGeometry(5,THREE.MathUtils.randFloat(4,9),5),mat(i%2?0x827d70:0x9a8d78));b.position.set(x,b.geometry.parameters.height/2,z);b.castShadow=true;scene.add(b);}
+const player=new THREE.Group();scene.add(player);
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.42,.85,4,8),mat(0x354b57));body.position.y=1.25;body.castShadow=true;player.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.28,16,12),mat(0xe2b995));head.position.y=2.05;head.castShadow=true;player.add(head);
+const jacket=new THREE.Mesh(new THREE.BoxGeometry(.9,.55,.28),mat(0x7a5638));jacket.position.set(0,1.28,-.04);player.add(jacket);
+const legMat=mat(0x303b42);for(let x of [-.2,.2]){let l=new THREE.Mesh(new THREE.BoxGeometry(.2,.7,.22),legMat);l.position.set(x,.48,0);player.add(l);}
+player.position.set(0,0,8);
+const titans=[];let level=1,xp=0,gold=0,gems=0,prestige=0,mission=1,paused=true,attackCooldown=0;
+function titan(x,z,size=1){const g=new THREE.Group();let skin=mat(0xb98770),dark=mat(0x493b38);
+let torso=new THREE.Mesh(new THREE.BoxGeometry(1.35,2.1,.75),skin);torso.position.y=2.25*size;torso.scale.set(size,size,size);torso.castShadow=true;g.add(torso);
+let h=new THREE.Mesh(new THREE.SphereGeometry(.58*size,16,12),skin);h.position.y=3.75*size;h.castShadow=true;g.add(h);
+for(let s of [-1,1]){let arm=new THREE.Mesh(new THREE.BoxGeometry(.38*size,1.8*size,.42*size),skin);arm.position.set(s*.95*size,2.35*size,0);arm.rotation.z=s*.12;arm.castShadow=true;g.add(arm);
+let leg=new THREE.Mesh(new THREE.BoxGeometry(.48*size,1.55*size,.5*size),skin);leg.position.set(s*.38*size,.78*size,0);leg.castShadow=true;g.add(leg);
+let eye=new THREE.Mesh(new THREE.SphereGeometry(.07*size,8,8),mat(0x251b18));eye.position.set(s*.22*size,3.83*size,.51*size);g.add(eye);}
+g.position.set(x,0,z);g.userData={hp:2+mission,phase:Math.random()*6,speed:.45+Math.random()*.25,size};scene.add(g);titans.push(g);}
+function spawn(){titans.forEach(t=>scene.remove(t));titans.length=0;let n=2+Math.min(mission,5);for(let i=0;i<n;i++){let a=i*Math.PI*2/n; titan(Math.cos(a)*(12+Math.random()*5),Math.sin(a)*(12+Math.random()*5),.9+Math.random()*.55);}document.getElementById('count').textContent=titans.length;document.getElementById('mission').innerHTML='Миссия '+mission+' • '+(['','Лёгкая','Обычная','Сложная','Aberrant'][Math.min(4,mission)])+'<br>Титаны: <span id="count">'+titans.length+'</span>';}
+function updateStats(){document.getElementById('stats').textContent=`Ур. ${level} · XP ${xp}/${level*100} · Золото ${gold} · Гемы ${gems} · Престиж ${prestige}`;}
+function notify(s){let e=document.getElementById('toast');e.textContent=s;e.style.display='block';setTimeout(()=>e.style.display='none',2300);}
+function reward(){let earned=80+mission*25;gold+=earned;xp+=100+mission*35;while(xp>=level*100){xp-=level*100;level++;notify('Новый уровень: '+level+'!');}
+mission++;updateStats();notify('Миссия пройдена! +'+earned+' золота');spawn();}
+function doAttack(){if(paused||attackCooldown>0)return;attackCooldown=.55;let target=null,dist=4.5;for(let t of titans){let d=player.position.distanceTo(t.position);if(d<dist){dist=d;target=t;}}
+if(!target){notify('Подойди ближе к титану!');return;}target.userData.hp--;target.rotation.y+=.35;if(target.userData.hp<=0){scene.remove(target);titans.splice(titans.indexOf(target),1);document.getElementById('count').textContent=titans.length;if(!titans.length)reward();else notify('Титан повержен!');}else notify('Попадание!');}
+let keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key===' '){e.preventDefault();doAttack();}});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function hold(id,key){let el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true;el.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,()=>keys[key]=false));}
+hold('forward','w');hold('back','s');hold('left','a');hold('right','d');document.getElementById('attack').addEventListener('pointerdown',doAttack);
+document.getElementById('play').onclick=()=>{menu.style.display='none';paused=false;if(!titans.length)spawn();};
+document.getElementById('pause').onclick=()=>{paused=!paused;document.getElementById('pause').textContent=paused?'Продолжить':'Пауза';menu.style.display=paused?'flex':'none';};
+document.getElementById('custom').onclick=()=>info.textContent='Кастомизация: внешний вид бойца будет расширен в следующем обновлении.';
+document.getElementById('codes').onclick=()=>{let c=prompt('Введи код:');if(c&&c.toUpperCase()==='FREEDOM'){gold+=500;updateStats();notify('Код активирован: +500 золота!');}else if(c)notify('Такого кода нет.');};
+document.getElementById('private').onclick=()=>info.textContent='Приватный сервер пока недоступен в одиночной HTML-версии.';
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);if(!paused){attackCooldown=Math.max(0,attackCooldown-dt);let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dz=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);let v=new THREE.Vector3(dx,0,dz);if(v.length()>0){v.normalize();player.position.addScaledVector(v,dt*7);player.rotation.y=Math.atan2(v.x,v.z);}
+player.position.x=THREE.MathUtils.clamp(player.position.x,-65,65);player.position.z=THREE.MathUtils.clamp(player.position.z,-65,65);
+for(let t of titans){t.userData.phase+=dt;t.position.y=Math.sin(t.userData.phase*2)*.04;let d=new THREE.Vector3(player.position.x-t.position.x,0,player.position.z-t.position.z);if(d.length()>2.8){d.normalize();t.position.addScaledVector(d,dt*t.userData.speed);t.rotation.y=Math.atan2(d.x,d.z);}}
+}
+let desired=new THREE.Vector3(player.position.x,player.position.y+5,player.position.z+10);camera.position.lerp(desired,.09);camera.lookAt(player.position.x,1.4,player.position.z);
+renderer.render(scene,camera);}
+updateStats();spawn();animate();
+})();
+</script>
+</body></html>
